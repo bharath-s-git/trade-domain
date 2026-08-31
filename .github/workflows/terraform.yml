@@ -16,6 +16,14 @@
 # approval instead of running immediately on merge.
 name: Terraform
 
+# Repos default GITHUB_TOKEN to read-only since 2023 -- the "Comment plan
+# on PR" step needs pull-requests: write to post via actions/github-script,
+# which a read-only token can't do (shows up as that one step failing even
+# though terraform plan itself succeeded).
+permissions:
+  contents: read
+  pull-requests: write
+
 on:
   pull_request:
     paths:
