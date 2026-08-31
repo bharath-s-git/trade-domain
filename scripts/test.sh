@@ -16,10 +16,12 @@
 # CI step (see reusable-dbt-ci.yml), not by this script.
 #
 # Runs INSIDE the pinned Docker image, same as validate.sh.
+# See validate.sh's own comment for why this is TRADE_DBT_PROJECT_DIR, not
+# the more obvious DBT_PROJECT_DIR -- dbt-core reserves that exact name.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DBT_PROJECT_DIR="${DBT_PROJECT_DIR:-domains/trade_platform/dbt_project}"
+TRADE_DBT_PROJECT_DIR="${TRADE_DBT_PROJECT_DIR:-domains/trade_platform/dbt_project}"
 TARGET="${TARGET:-ci}"
 
 # See validate.sh's comment -- same profiles.yml materialization.
@@ -27,5 +29,5 @@ if [[ ! -f "$REPO_ROOT/profiles/profiles.yml" ]]; then
   cp "$REPO_ROOT/profiles/profiles.yml.template" "$REPO_ROOT/profiles/profiles.yml"
 fi
 
-cd "$DBT_PROJECT_DIR"
+cd "$TRADE_DBT_PROJECT_DIR"
 dbt build --target "$TARGET" --exclude tag:negative_test

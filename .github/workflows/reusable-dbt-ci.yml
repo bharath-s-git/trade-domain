@@ -40,7 +40,11 @@ jobs:
       SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
       SNOWFLAKE_PASSWORD: ${{ secrets.SNOWFLAKE_PASSWORD }}
       SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
-      DBT_PROJECT_DIR: ${{ inputs.dbt-project-dir }}
+      # Not DBT_PROJECT_DIR -- dbt-core's own CLI reserves that exact name
+      # as an env-var equivalent of --project-dir, which collides with
+      # validate.sh/test.sh's own `cd` into this same path (see their
+      # comments for the failure mode this avoids).
+      TRADE_DBT_PROJECT_DIR: ${{ inputs.dbt-project-dir }}
       # ci_pr_<PR number> for a real PR, falling back to the run id so this
       # also works for a push-triggered or manually-triggered run.
       CI_SCHEMA: ci_pr_${{ github.event.pull_request.number || github.run_id }}
@@ -69,7 +73,7 @@ jobs:
           docker run --rm -v "${{ github.workspace }}:/workspace" -w /workspace \
             --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -e SNOWFLAKE_ORGANIZATION_NAME -e SNOWFLAKE_ACCOUNT_NAME -e SNOWFLAKE_USER \
-            -e SNOWFLAKE_PASSWORD -e SNOWFLAKE_PRIVATE_KEY -e DBT_PROJECT_DIR \
+            -e SNOWFLAKE_PASSWORD -e SNOWFLAKE_PRIVATE_KEY -e TRADE_DBT_PROJECT_DIR \
             --entrypoint bash "$IMAGE_TAG" -c "scripts/validate.sh"
 
       - name: Clone ephemeral CI schema
@@ -85,7 +89,7 @@ jobs:
           docker run --rm -v "${{ github.workspace }}:/workspace" -w /workspace \
             --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -e SNOWFLAKE_ORGANIZATION_NAME -e SNOWFLAKE_ACCOUNT_NAME -e SNOWFLAKE_USER \
-            -e SNOWFLAKE_PASSWORD -e SNOWFLAKE_PRIVATE_KEY -e DBT_PROJECT_DIR \
+            -e SNOWFLAKE_PASSWORD -e SNOWFLAKE_PRIVATE_KEY -e TRADE_DBT_PROJECT_DIR \
             -e SNOWFLAKE_SCHEMA="$CI_SCHEMA" -e TARGET=ci \
             --entrypoint bash "$IMAGE_TAG" -c "scripts/test.sh"
 
@@ -103,7 +107,7 @@ jobs:
         run: |
           docker run --rm -v "${{ github.workspace }}:/workspace" -w /workspace \
             --entrypoint bash python:3.12-slim \
-            -c "pip install --quiet --no-cache-dir sqlfluff && sqlfluff lint --dialect snowflake $DBT_PROJECT_DIR"
+            -c "pip install --quiet --no-cache-dir sqlfluff && sqlfluff lint --dialect snowflake $TRADE_DBT_PROJECT_DIR"
 
       - name: dbt docs generate
         if: env.HOTFIX != 'true'
@@ -112,7 +116,7 @@ jobs:
             --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -e SNOWFLAKE_ORGANIZATION_NAME -e SNOWFLAKE_ACCOUNT_NAME -e SNOWFLAKE_USER \
             -e SNOWFLAKE_PASSWORD -e SNOWFLAKE_PRIVATE_KEY -e SNOWFLAKE_SCHEMA="$CI_SCHEMA" \
-            --entrypoint bash "$IMAGE_TAG" -c "cd $DBT_PROJECT_DIR && dbt docs generate --target ci"
+            --entrypoint bash "$IMAGE_TAG" -c "cd $TRADE_DBT_PROJECT_DIR && dbt docs generate --target ci"
 
       - name: Upload dbt docs artifact
         if: env.HOTFIX != 'true'
