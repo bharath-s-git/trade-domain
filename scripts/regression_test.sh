@@ -42,11 +42,11 @@ else
   exit 1
 fi
 
-DBT_PROJECT_DIR="$REPO_ROOT/domains/trade_platform/dbt_project"
-if [[ ! -x "$DBT_PROJECT_DIR/.venv/bin/dbt" ]]; then
-  echo "error: $DBT_PROJECT_DIR/.venv/bin/dbt not found -- set up that venv first (see docs/setup_and_execution_guide.md)." >&2
+TRADE_DBT_PROJECT_DIR="$REPO_ROOT/domains/trade_platform/dbt_project"
+if [[ ! -x "$TRADE_DBT_PROJECT_DIR/.venv/bin/dbt" ]]; then
+  echo "error: $TRADE_DBT_PROJECT_DIR/.venv/bin/dbt not found -- set up that venv first (see docs/setup_and_execution_guide.md)." >&2
   exit 1
 fi
-export PATH="$DBT_PROJECT_DIR/.venv/bin:$PATH"
+export PATH="$TRADE_DBT_PROJECT_DIR/.venv/bin:$PATH"
 
 "$PYTHON" "$REPO_ROOT/scripts/regression_test.py" "$@"

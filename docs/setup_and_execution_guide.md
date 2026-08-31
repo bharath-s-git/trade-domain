@@ -78,8 +78,12 @@ table below).
 docker build -t trade-platform .
 docker run --rm trade-platform --version   # confirm dbt-core/dbt-snowflake report 1.9.4
 
-# Run validate.sh inside the built image before ever touching Terraform
+# Run validate.sh inside the built image before ever touching Terraform.
+# --user matches the container to your own UID/GID -- the image's baked-in
+# dbtuser otherwise can't write into this bind-mounted directory on Linux
+# (macOS's Docker Desktop usually masks this; a real Linux host won't).
 docker run --rm -v "$(pwd)":/workspace -w /workspace \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -e SNOWFLAKE_ORGANIZATION_NAME -e SNOWFLAKE_ACCOUNT_NAME -e SNOWFLAKE_USER -e SNOWFLAKE_PASSWORD \
   --entrypoint bash trade-platform -c "scripts/validate.sh"
 
