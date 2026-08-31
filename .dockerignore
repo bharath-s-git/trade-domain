@@ -1,0 +1,17 @@
+.git
+.gitignore
+**/__pycache__/
+**/*.pyc
+**/dbt_packages/
+**/logs/
+**/target/
+.env
+profiles/profiles.yml
+*.tfstate
+*.tfstate.backup
+.terraform/
+# Local dev venvs (data_generator, dbt_project, dbt_common,
+# streamlit_app) -- gitignored already; excluding them from the Docker
+# build context too keeps `docker build` fast and avoids baking a
+# host-architecture venv into a Linux image.
+**/.venv/

@@ -1,0 +1,10 @@
+# No version pinned for this module -- matching
+# domains/trade_platform/data_generator/requirements.txt's snowflake-
+# connector-python/cryptography pins for consistency across the repo.
+# Local venv: Python 3.11+ recommended (matches the pinned Docker image's
+# 3.12; avoids deprecation warnings some dependencies emit under older
+# 3.9/3.10 interpreters).
+streamlit==1.50.0
+snowflake-connector-python==4.5.0
+cryptography==46.0.7
+pandas==2.2.3

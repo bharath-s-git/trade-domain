@@ -1,0 +1,17 @@
+version: 2
+
+models:
+  - name: trade_status_summary
+    description: >
+      Daily rollup by status/instrument_type/currency. SUM(notional) is
+      computed before masking policies apply to the row-level source
+      column, so the aggregate stays meaningful to REPORTER regardless of
+      querying role.
+    meta:
+      owner: trade-platform-team
+      steward: trade-platform-team
+    columns:
+      - name: status
+        tests:
+          - accepted_values:
+              values: ['ACTIVE', 'EXPIRED']

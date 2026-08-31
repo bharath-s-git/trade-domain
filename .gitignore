@@ -1,0 +1,13 @@
+.env
+profiles/profiles.yml
+*.tfstate
+*.tfstate.backup
+.terraform/
+__pycache__/
+dbt_packages/
+logs/
+target/
+.DS_Store
+.venv/
+domains/trade_platform/data_generator/output/
+profiles/.user.yml

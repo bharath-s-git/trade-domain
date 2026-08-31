@@ -1,0 +1,45 @@
+name: 'trade_platform'
+version: '1.0.0'
+config-version: 2
+
+profile: 'trade_platform'
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+target-path: "target"
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+# Mirrors data_contract.yml's source_system_priority list — read
+# by platform/dbt_common's source_system_priority() macro.
+vars:
+  source_system_priority: ['MOCK_TRADE_ENGINE']
+
+models:
+  trade_platform:
+    staging:
+      +materialized: view
+      +schema: STAGING
+    core:
+      +materialized: view
+      +schema: CORE
+    audit:
+      +materialized: view
+      +schema: AUDIT
+    marts:
+      +materialized: table
+      +schema: MART
+
+seeds:
+  trade_platform:
+    +schema: CORE
+
+# No explicit on-run-end hook here: dbt automatically inherits on-run-end
+# (and on-run-start) hooks from every installed package, so
+# dbt_common's own on-run-end (pipeline_run_metadata()) already runs as
+# part of this project's build once dbt_common is installed via
+# packages.yml — declaring it again here would run it twice per build.

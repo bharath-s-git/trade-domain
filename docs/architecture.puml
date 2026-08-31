@@ -1,0 +1,131 @@
+@startuml
+title Enterprise Data Platform -- Trade Domain -- Detailed Component Architecture
+
+skinparam componentStyle rectangle
+skinparam wrapWidth 200
+
+actor "Operator /\nCI" as operator
+
+package "Orchestration\nDocker Compose, Airflow LocalExecutor" as airflow_pkg {
+  component "trade_pipeline_dag" as trade_pipeline_dag
+  component "freshness_monitor_dag" as freshness_dag
+  component "backfill_dag" as backfill_dag
+  component "expire_sweep_dag\n(@daily)" as expire_sweep_dag
+}
+
+package "Data Generator" {
+  component "generate_trades.py" as generator
+}
+
+package "Snowflake (single account)" {
+
+  package "RAW schema\nWH_INGEST" as raw_pkg {
+    database "RAW.TRADES_RAW" as raw_trades
+    database "RAW.TRADES_QUARANTINE" as raw_quarantine
+    component "Stream + Task\nCONSUME_TRADES_TASK" as stream_task
+  }
+
+  package "STAGING schema" as staging_pkg {
+    database "STAGING.TRADES_STAGED" as staging
+  }
+
+  package "dbt (platform/dbt_common\n+ domain models)\nWH_TRANSFORM (live) / WH_CI (backfill)" as dbt_pkg {
+    component "stg_trades" as stg_trades
+    component "merge_versioned_entity()\n(version + tie-break decision point)" as merge_macro
+    component "expire_by_date()" as expire_macro
+  }
+
+  package "CORE / AUDIT / MART" as core_pkg {
+    database "CORE.TRADES_CURRENT" as trades_current
+    database "AUDIT.REJECTED_TRADES" as rejected_trades
+    database "MART.TRADE_STATUS_SUMMARY" as mart
+  }
+
+  package "CONTROL schema" as control_pkg {
+    database "PIPELINE_RUN_LOG" as run_log
+    database "RECONCILIATION_LOG" as reconciliation_log
+    database "BACKFILL_LOCK" as backfill_lock
+    database "DUPLICATE_FILE_LOG" as dup_log
+  }
+
+  package "Observability\nWH_TRANSFORM" as obs_pkg {
+    component "monitoring_views.sql" as mon_views
+    component "native_alerts.sql\n(CREATE ALERT x4)" as alerts
+  }
+
+  package "Governance" as gov_pkg {
+    component "Masking policies\n(notional/counterparty)" as masking
+    component "RBAC\nLOADER/TRANSFORMER/\nREPORTER/CI_SERVICE" as rbac
+  }
+}
+
+package "Dashboard" {
+  component "Streamlit app.py\n(role: REPORTER, WH_REPORT)" as streamlit
+}
+
+package "CI/CD" {
+  component "reusable-dbt-ci.yml\n(WH_CI, CI_SERVICE)" as ci
+  component "terraform.yml\n(plan on PR, apply on merge)" as tf_ci
+  component "Pinned Docker image\n(dbt-core/dbt-snowflake 1.9.4)" as docker_image
+}
+
+operator --> trade_pipeline_dag : manual trigger
+operator --> backfill_dag : manual trigger,\ntarget_trade_date
+operator --> ci : open PR
+
+trade_pipeline_dag --> generator : subprocess
+generator --> raw_trades : load_to_snowflake.py\n(PUT + COPY INTO)
+raw_trades --> stream_task
+stream_task --> staging : contract valid
+stream_task --> raw_quarantine : contract violation
+staging --> stg_trades
+stg_trades --> merge_macro
+merge_macro --> trades_current : winner
+merge_macro --> rejected_trades : loser (reason-coded)
+trades_current --> expire_macro
+expire_macro --> trades_current : ACTIVE -> EXPIRED
+trades_current --> mart
+
+trade_pipeline_dag --> run_log : dbt on-run-end hook
+trade_pipeline_dag --> reconciliation_log : reconcile_batch_counts.py
+backfill_dag --> backfill_lock : acquire/release
+backfill_dag --> merge_macro : dbt build --target backfill\n(reprocess_trade_date scoped)
+backfill_dag --> reconciliation_log : reprocess_date.py
+generator --> dup_log : record_hash cross-batch dedup
+
+freshness_dag --> raw_trades : freshness check
+expire_sweep_dag --> expire_macro : dbt build --select\ntrades_expiry trade_status_summary
+mon_views --> run_log
+mon_views --> reconciliation_log
+alerts --> reconciliation_log
+alerts --> raw_trades
+
+masking --> trades_current
+masking --> rejected_trades
+rbac --> raw_pkg
+rbac --> core_pkg
+rbac --> control_pkg
+
+mart --> streamlit : REPORTER role, masked
+rejected_trades --> streamlit : REPORTER role, masked
+run_log --> streamlit : last-refresh timestamp
+
+ci --> dbt_pkg : dbt build --target ci,\nzero-copy clone of REFERENCE_SNAPSHOT
+tf_ci --> gov_pkg : terraform plan/apply
+
+note bottom of control_pkg
+  Single freshness/success dashboard query:
+  CONTROL.V_PIPELINE_FRESHNESS_AND_SUCCESS
+  joins PIPELINE_RUN_LOG + RAW freshness +
+  latest RECONCILIATION_LOG row.
+end note
+
+note right of backfill_dag
+  Isolated from live processing on 3 axes:
+  warehouse (WH_CI), row scope
+  (reprocess_trade_date var), and
+  concurrency (BACKFILL_LOCK).
+  See ADR 0008.
+end note
+
+@enduml

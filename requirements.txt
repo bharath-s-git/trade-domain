@@ -1,0 +1,10 @@
+# Intentionally empty of explicit pins. snowflake-connector-python and
+# cryptography (needed by scripts/run_sql.py and scripts/clone_environment.sh,
+# both run inside this image during CI) are already pulled in transitively by
+# dbt-snowflake's own install -- pinning them here alongside a pinned
+# dbt-snowflake version is exactly what produced a ResolutionImpossible
+# conflict (dbt-snowflake requires snowflake-connector-python<4.0.0); letting
+# dbt-snowflake's own resolution pick the compatible version avoids repeating
+# that. This file exists so the Dockerfile's `COPY requirements.txt .` step
+# has something to copy, and as the place any *additional* Python dependency
+# (beyond what dbt-core/dbt-snowflake already need) should be added.

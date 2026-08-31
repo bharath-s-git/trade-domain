@@ -1,0 +1,11 @@
+version: 2
+
+models:
+  - name: synthetic_versioned_entity_test_model
+    description: >
+      Genericity proof — exercises merge_versioned_entity/expire_by_date
+      against a synthetic fixture with renamed columns
+      (entity_key/entity_version/valid_until), not any trade-specific name.
+    tests:
+      - no_duplicate_active_version:
+          business_key_column: entity_key

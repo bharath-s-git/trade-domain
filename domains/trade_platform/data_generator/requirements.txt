@@ -1,0 +1,6 @@
+# Local venv: Python 3.11+ recommended (matches the pinned Docker image's
+# 3.12; avoids deprecation warnings some dependencies emit under older
+# 3.9/3.10 interpreters).
+PyYAML==6.0.2
+snowflake-connector-python==4.5.0
+cryptography==46.0.7

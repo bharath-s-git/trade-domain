@@ -1,0 +1,134 @@
+# Local Airflow for the trade pipeline DAGs. LocalExecutor + Postgres
+# metadata DB — a single-machine demo setup, not a production Airflow
+# deployment (no Celery/Kubernetes executor, no HA).
+#
+# Uses the official Airflow image directly (not this repo's own pinned
+# Dockerfile) plus _PIP_ADDITIONAL_REQUIREMENTS to add this project's
+# dependencies (snowflake-connector-python, cryptography, dbt-core,
+# dbt-snowflake). This is a deliberate simplification:
+# _PIP_ADDITIONAL_REQUIREMENTS reinstalls packages on every container start
+# (slower, and doesn't pin transitive versions the way the repo's own
+# Dockerfile does) -- switching this compose file to build FROM that image
+# instead would remove that drift at the cost of a slower local rebuild
+# loop during DAG development.
+#
+# Required before `docker-compose up`:
+#   On Linux: export AIRFLOW_UID=$(id -u)   — avoids root-owned files in ./logs.
+#   On macOS/Windows: leave AIRFLOW_UID unset (this file's own `50000`
+#   fallback is correct there) — the host user's actual uid (commonly 501+
+#   on macOS) doesn't exist inside the Linux-based Airflow image, and
+#   setting it explicitly fails with "uid not found" at container start.
+#   This is a known cross-platform quirk of Airflow's own quick-start
+#   docker-compose pattern, not specific to this project.
+#   export SNOWFLAKE_ORGANIZATION_NAME=... SNOWFLAKE_ACCOUNT_NAME=...
+#   export SNOWFLAKE_USER=... SNOWFLAKE_PASSWORD=...   # or SNOWFLAKE_PRIVATE_KEY
+#   export ALERT_EMAIL=you@example.com
+# SMTP env vars (AIRFLOW__SMTP__*) are needed for alert emails to actually
+# send; without them, task failure/retry/callback behavior is still fully
+# visible in the Airflow UI/logs, just the send itself will error.
+
+x-airflow-common: &airflow-common
+  image: apache/airflow:2.10.5-python3.12
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__API__AUTH_BACKENDS: "airflow.api.auth.backend.basic_auth"
+    # snowflake-connector-python and cryptography are NOT pinned explicitly
+    # here (unlike the rest of this repo's requirements.txt files) — pinning
+    # snowflake-connector-python==4.5.0 alongside dbt-snowflake==1.9.4
+    # produces an unresolvable pip conflict (dbt-snowflake requires
+    # <4.0.0,>=3.13.1). dbt-snowflake pulls in a compatible version
+    # transitively; the DAGs' own snowflake.connector usage only needs
+    # basic connect()/cursor functionality, unaffected across that range.
+    _PIP_ADDITIONAL_REQUIREMENTS: "dbt-core==1.9.4 dbt-snowflake==1.9.4"
+
+    # This repo, mounted below at REPO_ROOT, so the DAGs' subprocess calls
+    # can find generate_trades.py / load_to_snowflake.py / the dbt project.
+    REPO_ROOT: /opt/repo
+
+    # Same env-var auth convention as every other script in this repo —
+    # pass-through from the host shell (see the export list in the header
+    # comment above); intentionally not hardcoded here.
+    SNOWFLAKE_ORGANIZATION_NAME: ${SNOWFLAKE_ORGANIZATION_NAME:-}
+    SNOWFLAKE_ACCOUNT_NAME: ${SNOWFLAKE_ACCOUNT_NAME:-}
+    SNOWFLAKE_USER: ${SNOWFLAKE_USER:-}
+    SNOWFLAKE_PASSWORD: ${SNOWFLAKE_PASSWORD:-}
+    SNOWFLAKE_PRIVATE_KEY: ${SNOWFLAKE_PRIVATE_KEY:-}
+    FRESHNESS_SLA_MINUTES: ${FRESHNESS_SLA_MINUTES:-120}
+    ALERT_EMAIL: ${ALERT_EMAIL:-alerts@example.com}
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./plugins:/opt/airflow/plugins
+    - ./logs:/opt/airflow/logs
+    # Read-write, not read-only: generate_trades.py writes its batch/
+    # manifest output files into domains/trade_platform/data_generator/output/.
+    - ../../..:/opt/repo
+  user: "${AIRFLOW_UID:-50000}:0"
+  depends_on: &airflow-common-depends-on
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 10s
+      retries: 5
+      start_period: 5s
+    restart: always
+
+  airflow-init:
+    <<: *airflow-common
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db migrate
+        airflow users create \
+          --username admin --password admin \
+          --firstname Trade --lastname Platform \
+          --role Admin --email admin@example.com
+    environment:
+      <<: *airflow-common-env
+      _AIRFLOW_DB_MIGRATE: "true"
+
+  airflow-webserver:
+    <<: *airflow-common
+    command: webserver
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+    restart: always
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8974/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+    restart: always
+
+volumes:
+  postgres-db-volume:

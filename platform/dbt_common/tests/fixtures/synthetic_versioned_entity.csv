@@ -1,0 +1,9 @@
+entity_key,entity_version,valid_until,status,updated_at,description
+E1,1,2030-01-01,ACTIVE,2026-01-01 10:00:00,first entity - plain insert
+E2,1,2030-01-01,ACTIVE,2026-01-01 10:00:00,second entity - plain insert
+E3,1,2030-01-01,ACTIVE,2026-01-01 10:00:00,third entity - plain insert
+E4,1,2030-01-01,ACTIVE,2026-01-01 09:00:00,fourth entity early copy - should lose tie-break
+E4,1,2030-01-01,ACTIVE,2026-01-01 11:00:00,fourth entity late copy - should win tie-break
+E5,1,2030-01-01,ACTIVE,2026-01-01 10:00:00,fifth entity v1 - should be rejected as lower version
+E5,2,2030-01-01,ACTIVE,2026-01-01 10:00:00,fifth entity v2 - should win as higher version in same batch
+E6,1,2020-01-01,ACTIVE,2026-01-01 10:00:00,sixth entity already past valid_until - should be rejected

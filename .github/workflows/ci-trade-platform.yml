@@ -1,0 +1,20 @@
+# A short caller of the reusable dbt CI workflow, passing only the
+# domain-specific path. See .github/workflows/reusable-dbt-ci.yml for the
+# actual pipeline.
+name: CI - Trade Platform
+
+on:
+  pull_request:
+    paths:
+      - "domains/trade_platform/**"
+      - "platform/dbt_common/**"
+      - "Dockerfile"
+      - "requirements.txt"
+      - "profiles/profiles.yml.template"
+
+jobs:
+  ci:
+    uses: ./.github/workflows/reusable-dbt-ci.yml
+    with:
+      dbt-project-dir: domains/trade_platform/dbt_project
+    secrets: inherit

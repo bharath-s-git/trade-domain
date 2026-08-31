@@ -1,0 +1,271 @@
+<mxfile host="Electron" modified="2026-08-31T04:01:27.196Z" agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/22.0.3 Chrome/114.0.5735.289 Electron/25.8.4 Safari/537.36" version="22.0.3" etag="VfhBio0WXLDSt9gIwJEx" type="device">
+  <diagram name="Detailed Component Architecture" id="Detailed_Component_Architecture">
+    <mxGraphModel dx="3294" dy="907" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1620" pageHeight="960" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="c_orch" value="Orchestration (Docker Compose, Airflow LocalExecutor)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fafafa;strokeColor=#b3b3b3;verticalAlign=top;align=left;fontSize=13;fontStyle=1;spacingLeft=10;spacingTop=8;dashed=0;" parent="1" vertex="1">
+          <mxGeometry x="-380" y="140" width="300" height="730" as="geometry" />
+        </mxCell>
+        <mxCell id="trade_pipeline_dag" value="trade_pipeline_dag" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="-330" y="520" width="200" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="freshness_dag" value="freshness_monitor_dag" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="-330" y="370" width="200" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="backfill_dag" value="backfill_dag" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="-330" y="710" width="200" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="expire_sweep_dag" value="expire_sweep_dag (@daily)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="-340" y="220" width="200" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="c_gen" value="Data Generator" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fafafa;strokeColor=#b3b3b3;verticalAlign=top;align=left;fontSize=13;fontStyle=1;spacingLeft=10;spacingTop=8;dashed=0;" parent="1" vertex="1">
+          <mxGeometry x="-650" y="184" width="240" height="220" as="geometry" />
+        </mxCell>
+        <mxCell id="generator" value="generate_trades.py" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="-640" y="300" width="200" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="c_raw" value="RAW schema (WH_INGEST)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fafafa;strokeColor=#b3b3b3;verticalAlign=top;align=left;fontSize=13;fontStyle=1;spacingLeft=10;spacingTop=8;dashed=0;" parent="1" vertex="1">
+          <mxGeometry x="40" y="300" width="260" height="260" as="geometry" />
+        </mxCell>
+        <mxCell id="raw_trades" value="RAW.TRADES_RAW" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="60" y="340" width="220" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="raw_quarantine" value="RAW.TRADES_QUARANTINE" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="60" y="404" width="220" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="stream_task" value="Stream + Task CONSUME_TRADES_TASK" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="60" y="458" width="220" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="c_staging" value="STAGING schema" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fafafa;strokeColor=#b3b3b3;verticalAlign=top;align=left;fontSize=13;fontStyle=1;spacingLeft=10;spacingTop=8;dashed=0;" parent="1" vertex="1">
+          <mxGeometry x="340" y="300" width="240" height="260" as="geometry" />
+        </mxCell>
+        <mxCell id="staging" value="STAGING.TRADES_STAGED" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0e0f0;strokeColor=#5c8ebf;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="360" y="410" width="200" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="c_dbt" value="dbt: platform/dbt_common + domain models (WH_TRANSFORM live / WH_CI backfill)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fafafa;strokeColor=#b3b3b3;verticalAlign=top;align=left;fontSize=13;fontStyle=1;spacingLeft=10;spacingTop=8;dashed=0;" parent="1" vertex="1">
+          <mxGeometry x="620" y="300" width="620" height="260" as="geometry" />
+        </mxCell>
+        <mxCell id="stg_trades" value="stg_trades" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="640" y="400" width="160" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="merge_macro" value="merge_versioned_entity() (version + tie-break)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="830" y="350" width="220" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="expire_macro" value="expire_by_date()" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="990" y="430" width="160" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="c_core" value="CORE / AUDIT / MART" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fafafa;strokeColor=#b3b3b3;verticalAlign=top;align=left;fontSize=13;fontStyle=1;spacingLeft=10;spacingTop=8;dashed=0;" parent="1" vertex="1">
+          <mxGeometry x="1340" y="295" width="440" height="270" as="geometry" />
+        </mxCell>
+        <mxCell id="trades_current" value="CORE.TRADES_CURRENT" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#cdeb8b;strokeColor=#82b366;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="1350" y="340" width="220" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="rejected_trades" value="AUDIT.REJECTED_TRADES" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#cdeb8b;strokeColor=#82b366;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="1520" y="400" width="220" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="mart" value="MART.TRADE_STATUS_SUMMARY" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#cdeb8b;strokeColor=#82b366;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="1470" y="500" width="220" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="c_control" value="CONTROL schema" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fafafa;strokeColor=#b3b3b3;verticalAlign=top;align=left;fontSize=13;fontStyle=1;spacingLeft=10;spacingTop=8;dashed=0;" parent="1" vertex="1">
+          <mxGeometry x="40" y="600" width="260" height="320" as="geometry" />
+        </mxCell>
+        <mxCell id="run_log" value="PIPELINE_RUN_LOG" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="60" y="650" width="220" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="reconciliation_log" value="RECONCILIATION_LOG" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="60" y="700" width="220" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="backfill_lock" value="BACKFILL_LOCK" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="60" y="750" width="220" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="dup_log" value="DUPLICATE_FILE_LOG" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="60" y="800" width="220" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="c_obs" value="Observability (WH_TRANSFORM)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fafafa;strokeColor=#b3b3b3;verticalAlign=top;align=left;fontSize=13;fontStyle=1;spacingLeft=10;spacingTop=8;dashed=0;" parent="1" vertex="1">
+          <mxGeometry x="340" y="600" width="260" height="320" as="geometry" />
+        </mxCell>
+        <mxCell id="mon_views" value="monitoring_views.sql" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="360" y="660" width="220" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="alerts" value="native_alerts.sql (CREATE ALERT x4)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="360" y="720" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="c_gov" value="Governance" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fafafa;strokeColor=#b3b3b3;verticalAlign=top;align=left;fontSize=13;fontStyle=1;spacingLeft=10;spacingTop=8;dashed=0;" parent="1" vertex="1">
+          <mxGeometry x="640" y="600" width="260" height="320" as="geometry" />
+        </mxCell>
+        <mxCell id="masking" value="Masking policies (notional/counterparty)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="660" y="660" width="220" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="rbac" value="RBAC LOADER/TRANSFORMER/ REPORTER/CI_SERVICE" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="660" y="730" width="220" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="c_dash" value="Dashboard" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fafafa;strokeColor=#b3b3b3;verticalAlign=top;align=left;fontSize=13;fontStyle=1;spacingLeft=10;spacingTop=8;dashed=0;" parent="1" vertex="1">
+          <mxGeometry x="940" y="600" width="240" height="320" as="geometry" />
+        </mxCell>
+        <mxCell id="c_cicd" value="CI/CD" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fafafa;strokeColor=#b3b3b3;verticalAlign=top;align=left;fontSize=13;fontStyle=1;spacingLeft=10;spacingTop=8;dashed=0;" parent="1" vertex="1">
+          <mxGeometry x="1220" y="600" width="320" height="320" as="geometry" />
+        </mxCell>
+        <mxCell id="ci" value="reusable-dbt-ci.yml (WH_CI, CI_SERVICE)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffcccc;strokeColor=#cc6666;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="1240" y="650" width="280" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="tf_ci" value="terraform.yml (plan on PR, apply on merge)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffcccc;strokeColor=#cc6666;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="1240" y="715" width="280" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="docker_image" value="Pinned Docker image (dbt-core/dbt-snowflake)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffcccc;strokeColor=#cc6666;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="1240" y="780" width="280" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="e0" value="subprocess" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="trade_pipeline_dag" target="generator" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="-410" y="545" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e1" value="load_to_snowflake.py PUT + COPY INTO" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="generator" target="raw_trades" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="raw_trades" target="stream_task" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="contract valid" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="stream_task" target="staging" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="contract violation" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="stream_task" target="raw_quarantine" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="staging" target="stg_trades" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="stg_trades" target="merge_macro" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" value="winner" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="merge_macro" target="trades_current" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" value="loser (reason-coded)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="merge_macro" target="rejected_trades" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="trades_current" target="expire_macro" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" value="ACTIVE -&gt; EXPIRED" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="expire_macro" target="trades_current" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="trades_current" target="mart" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1410" y="440" />
+              <mxPoint x="1420" y="440" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e12" value="dbt on-run-end hook" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="trade_pipeline_dag" target="run_log" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" value="reconcile_batch_counts.py" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;entryX=0;entryY=0.25;entryDx=0;entryDy=0;" parent="1" source="trade_pipeline_dag" target="reconciliation_log" edge="1">
+          <mxGeometry x="0.5628" y="10" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e14" value="acquire/release" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="backfill_dag" target="backfill_lock" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e16" value="reprocess_date.py" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="backfill_dag" target="reconciliation_log" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e17" value="record_hash cross-batch dedup" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="generator" target="dup_log" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="-530" y="820" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e18" value="freshness check" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="freshness_dag" target="raw_trades" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e19" value="dbt build --select trades_expiry trade_status_summary" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="expire_sweep_dag" target="expire_macro" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e20" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="mon_views" target="run_log" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e21" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="mon_views" target="reconciliation_log" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e22" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="alerts" target="reconciliation_log" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e23" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="alerts" target="raw_trades" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e24" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;dashed=1;" parent="1" source="masking" target="trades_current" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e25" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;dashed=1;" parent="1" source="masking" target="rejected_trades" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e26" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;dashed=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;" parent="1" source="rbac" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="630" y="771" as="sourcePoint" />
+            <mxPoint x="140" y="390" as="targetPoint" />
+            <Array as="points">
+              <mxPoint x="620" y="765" />
+              <mxPoint x="620" y="586" />
+              <mxPoint x="140" y="586" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e28" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;dashed=1;" parent="1" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="640" y="757.5" as="sourcePoint" />
+            <mxPoint x="150" y="682.5" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e31" value="last-refresh timestamp" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="run_log" target="streamlit" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="170" y="570" />
+              <mxPoint x="1040" y="570" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e32" value="dbt build --target ci, zero-copy clone" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;dashed=1;" parent="1" source="ci" target="merge_macro" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e33" value="terraform plan/apply" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;dashed=1;" parent="1" source="tf_ci" target="masking" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e34" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="ci" target="docker_image" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="XnBmfhxDyK3O-r5zcroj-1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" edge="1" parent="1" source="backfill_dag">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="900" y="460" as="targetPoint" />
+            <Array as="points">
+              <mxPoint x="-230" y="580" />
+              <mxPoint x="900" y="580" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="XnBmfhxDyK3O-r5zcroj-2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;dashed=1;" edge="1" parent="1" source="rbac" target="streamlit">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="880" y="765" as="sourcePoint" />
+            <mxPoint x="1410" y="394" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="streamlit" value="Streamlit app.py (role: REPORTER, WH_REPORT)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#b0e3e6;strokeColor=#0e8088;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="960" y="750" width="200" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="XnBmfhxDyK3O-r5zcroj-5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.705;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="c_core" target="streamlit">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1560" y="570" />
+              <mxPoint x="1101" y="570" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

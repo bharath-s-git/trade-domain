@@ -1,0 +1,99 @@
+# dbt profile template — driven entirely by env vars.
+# Copy to profiles/profiles.yml (gitignored) and/or export these env vars;
+# never commit real credential values.
+#
+# account is built from the same SNOWFLAKE_ORGANIZATION_NAME /
+# SNOWFLAKE_ACCOUNT_NAME env vars Terraform and the Python scripts use —
+# dbt-snowflake's `account` field takes the combined
+# "<org>-<account>" identifier as one string, unlike the raw connector API.
+# private_key_path (a file path) is dbt-snowflake's own convention, unlike
+# the Python scripts' SNOWFLAKE_PRIVATE_KEY (raw key content) — both are
+# accepted by their respective tools; keep whichever env var your auth
+# method actually needs.
+trade_platform:
+  target: dev
+  outputs:
+    dev:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ORGANIZATION_NAME') }}-{{ env_var('SNOWFLAKE_ACCOUNT_NAME') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      password: "{{ env_var('SNOWFLAKE_PASSWORD', '') }}"
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH', '') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'TRANSFORMER') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'TRADE_PLATFORM') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'WH_TRANSFORM') }}"
+      schema: "{{ env_var('SNOWFLAKE_SCHEMA', 'CORE') }}"
+      threads: 4
+    # `dbt build --target ci`, pinned to CI_SERVICE/WH_CI so a CI run
+    # can never contend with WH_TRANSFORM (ADR 0004). schema has no default
+    # -- CI must always pass the ephemeral clone schema explicitly
+    # (scripts/clone_environment.sh's ci_pr_<run_id> naming), so a missing
+    # SNOWFLAKE_SCHEMA fails fast instead of silently targeting the wrong
+    # schema.
+    ci:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ORGANIZATION_NAME') }}-{{ env_var('SNOWFLAKE_ACCOUNT_NAME') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      password: "{{ env_var('SNOWFLAKE_PASSWORD', '') }}"
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH', '') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'CI_SERVICE') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'TRADE_PLATFORM') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'WH_CI') }}"
+      schema: "{{ env_var('SNOWFLAKE_SCHEMA') }}"
+      threads: 4
+    # backfill_dag.py's `dbt build --target backfill`. Role defaults
+    # to TRANSFORMER (not CI_SERVICE) -- a backfill reprocesses real
+    # production CORE/AUDIT/MART data for a past trade_date, it isn't a
+    # CI-clone test, so it needs TRANSFORMER's standing production schema
+    # access; only the warehouse changes, to WH_CI, so it can never
+    # contend with WH_TRANSFORM (ADR 0004's hard constraint). schema
+    # defaults to CORE like `dev` -- a backfill writes the same live
+    # schemas as the live pipeline, just scoped by the reprocess_trade_date
+    # var (see stg_trades.sql), not by a different target schema.
+    backfill:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ORGANIZATION_NAME') }}-{{ env_var('SNOWFLAKE_ACCOUNT_NAME') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      password: "{{ env_var('SNOWFLAKE_PASSWORD', '') }}"
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH', '') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'TRANSFORMER') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'TRADE_PLATFORM') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'WH_CI') }}"
+      schema: "{{ env_var('SNOWFLAKE_SCHEMA', 'CORE') }}"
+      threads: 4
+
+# platform/dbt_common's own profile — same account, but defaults to
+# its own throwaway test schema (snowflake_setup/dbt_common_test_schema_ddl.sql)
+# rather than a trade-domain schema, since the package is domain-agnostic.
+dbt_common:
+  target: dev
+  outputs:
+    dev:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ORGANIZATION_NAME') }}-{{ env_var('SNOWFLAKE_ACCOUNT_NAME') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      password: "{{ env_var('SNOWFLAKE_PASSWORD', '') }}"
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH', '') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'TRANSFORMER') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'TRADE_PLATFORM') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'WH_TRANSFORM') }}"
+      schema: "{{ env_var('SNOWFLAKE_DBT_COMMON_SCHEMA', 'DBT_COMMON_TEST') }}"
+      threads: 4
+    # platform/dbt_common/tests/assert_raises_without_tiebreak.sh runs
+    # with `--target ci` from CI, pinned to CI_SERVICE/WH_CI (ADR 0004's
+    # hard constraint) -- see
+    # snowflake_setup/dbt_common_test_schema_ddl.sql's CI_SERVICE grants.
+    # Unlike trade_platform's `ci` target, schema defaults to the one
+    # stable DBT_COMMON_TEST schema (not an ephemeral per-run clone) --
+    # dbt_common's own test artifacts aren't cloned per PR.
+    ci:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ORGANIZATION_NAME') }}-{{ env_var('SNOWFLAKE_ACCOUNT_NAME') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      password: "{{ env_var('SNOWFLAKE_PASSWORD', '') }}"
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH', '') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'CI_SERVICE') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'TRADE_PLATFORM') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'WH_CI') }}"
+      schema: "{{ env_var('SNOWFLAKE_DBT_COMMON_SCHEMA', 'DBT_COMMON_TEST') }}"
+      threads: 4

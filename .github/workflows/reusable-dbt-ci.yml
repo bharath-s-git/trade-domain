@@ -1,0 +1,126 @@
+# Reusable dbt CI workflow (workflow_call). Conceptually "lives" at
+# platform/ci_templates/reusable-dbt-ci.yml -- GitHub Actions requires
+# workflow_call targets to physically sit under .github/workflows/ in the
+# calling repo, so the real file is here. See platform/ci_templates/README.md.
+#
+# checkout -> build (or pull a cached layer of) the pinned image ->
+# validate.sh + test.sh run INSIDE that image, not an ad hoc "set up
+# Python/dbt" step -> clone_environment.sh ci_pr_<id> -> dbt build
+# --target ci (WH_CI, never WH_TRANSFORM, ADR 0004) -> dbt_common's
+# negative-test assertion -> sqlfluff lint -> dbt docs generate (published
+# as a workflow artifact) -> clone_environment.sh ci_pr_<id> --drop
+# (always runs, cleanup on failure too).
+name: Reusable dbt CI
+
+on:
+  workflow_call:
+    inputs:
+      dbt-project-dir:
+        description: Path to the dbt project to validate/build (relative to repo root).
+        required: true
+        type: string
+    secrets:
+      SNOWFLAKE_ORGANIZATION_NAME:
+        required: true
+      SNOWFLAKE_ACCOUNT_NAME:
+        required: true
+      SNOWFLAKE_USER:
+        required: true
+      SNOWFLAKE_PASSWORD:
+        required: false
+      SNOWFLAKE_PRIVATE_KEY:
+        required: false
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    env:
+      SNOWFLAKE_ORGANIZATION_NAME: ${{ secrets.SNOWFLAKE_ORGANIZATION_NAME }}
+      SNOWFLAKE_ACCOUNT_NAME: ${{ secrets.SNOWFLAKE_ACCOUNT_NAME }}
+      SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
+      SNOWFLAKE_PASSWORD: ${{ secrets.SNOWFLAKE_PASSWORD }}
+      SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+      DBT_PROJECT_DIR: ${{ inputs.dbt-project-dir }}
+      # ci_pr_<PR number> for a real PR, falling back to the run id so this
+      # also works for a push-triggered or manually-triggered run.
+      CI_SCHEMA: ci_pr_${{ github.event.pull_request.number || github.run_id }}
+      IMAGE_TAG: trade-platform:${{ github.sha }}
+      # ADR 0006's fast lane: skips sqlfluff/docs-generate only, never
+      # dbt build's tests.
+      HOTFIX: ${{ contains(github.event.pull_request.labels.*.name, 'hotfix') }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build pinned image (scripts/build.sh, cached)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          tags: ${{ env.IMAGE_TAG }}
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Validate (dbt deps + parse)
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/workspace" -w /workspace \
+            -e SNOWFLAKE_ORGANIZATION_NAME -e SNOWFLAKE_ACCOUNT_NAME -e SNOWFLAKE_USER \
+            -e SNOWFLAKE_PASSWORD -e SNOWFLAKE_PRIVATE_KEY -e DBT_PROJECT_DIR \
+            --entrypoint bash "$IMAGE_TAG" -c "scripts/validate.sh"
+
+      - name: Clone ephemeral CI schema
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/workspace" -w /workspace \
+            -e SNOWFLAKE_ORGANIZATION_NAME -e SNOWFLAKE_ACCOUNT_NAME -e SNOWFLAKE_USER \
+            -e SNOWFLAKE_PASSWORD -e SNOWFLAKE_PRIVATE_KEY \
+            --entrypoint bash "$IMAGE_TAG" -c "scripts/clone_environment.sh $CI_SCHEMA"
+
+      - name: dbt build --target ci (fail-closed, ADR 0005)
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/workspace" -w /workspace \
+            -e SNOWFLAKE_ORGANIZATION_NAME -e SNOWFLAKE_ACCOUNT_NAME -e SNOWFLAKE_USER \
+            -e SNOWFLAKE_PASSWORD -e SNOWFLAKE_PRIVATE_KEY -e DBT_PROJECT_DIR \
+            -e SNOWFLAKE_SCHEMA="$CI_SCHEMA" -e TARGET=ci \
+            --entrypoint bash "$IMAGE_TAG" -c "scripts/test.sh"
+
+      - name: dbt_common negative-test assertion (tie-break, ADR 0002/0009)
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/workspace" -w /workspace \
+            -e SNOWFLAKE_ORGANIZATION_NAME -e SNOWFLAKE_ACCOUNT_NAME -e SNOWFLAKE_USER \
+            -e SNOWFLAKE_PASSWORD -e SNOWFLAKE_PRIVATE_KEY -e DBT_BIN=dbt \
+            --entrypoint bash "$IMAGE_TAG" \
+            -c "cd platform/dbt_common && tests/assert_raises_without_tiebreak.sh --target ci"
+
+      - name: sqlfluff lint
+        if: env.HOTFIX != 'true'
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/workspace" -w /workspace \
+            --entrypoint bash python:3.12-slim \
+            -c "pip install --quiet --no-cache-dir sqlfluff && sqlfluff lint --dialect snowflake $DBT_PROJECT_DIR"
+
+      - name: dbt docs generate
+        if: env.HOTFIX != 'true'
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/workspace" -w /workspace \
+            -e SNOWFLAKE_ORGANIZATION_NAME -e SNOWFLAKE_ACCOUNT_NAME -e SNOWFLAKE_USER \
+            -e SNOWFLAKE_PASSWORD -e SNOWFLAKE_PRIVATE_KEY -e SNOWFLAKE_SCHEMA="$CI_SCHEMA" \
+            --entrypoint bash "$IMAGE_TAG" -c "cd $DBT_PROJECT_DIR && dbt docs generate --target ci"
+
+      - name: Upload dbt docs artifact
+        if: env.HOTFIX != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbt-docs-${{ github.run_id }}
+          path: ${{ inputs.dbt-project-dir }}/target
+          retention-days: 30
+
+      - name: Drop ephemeral CI schema (always, even on failure)
+        if: always()
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/workspace" -w /workspace \
+            -e SNOWFLAKE_ORGANIZATION_NAME -e SNOWFLAKE_ACCOUNT_NAME -e SNOWFLAKE_USER \
+            -e SNOWFLAKE_PASSWORD -e SNOWFLAKE_PRIVATE_KEY \
+            --entrypoint bash "$IMAGE_TAG" -c "scripts/clone_environment.sh $CI_SCHEMA --drop"

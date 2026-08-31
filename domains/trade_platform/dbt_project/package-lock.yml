@@ -1,0 +1,3 @@
+packages:
+  - local: ../../../platform/dbt_common
+sha1_hash: e21426b36b1c6bc32a91328344161e03b5ceae21

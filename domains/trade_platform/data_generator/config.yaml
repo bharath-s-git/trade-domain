@@ -1,0 +1,80 @@
+# Generator tunables. Schema/contract-level truth (fields, types, business
+# rules, tie-break, late_arrival_window_days) lives in ../data_contract.yml —
+# this file only holds generation-specific defaults.
+
+default_batch_size: 500
+
+# Must sum to 100. Keys must match business_rules scenario keys used by
+# generate_trades.py.
+scenario_mix:
+  new_valid: 60
+  same_version_replace: 10
+  lower_version_reject: 10
+  higher_version_valid: 10
+  matured_reject: 5
+  invalid_custom: 5
+
+# invalid_custom is split evenly (as close as integer counts allow) across
+# these sub-cases.
+invalid_custom_subcases:
+  - notional_non_positive
+  - bad_currency
+  - null_counterparty
+  - intra_batch_duplicate
+
+instrument_types:
+  - BOND
+  - SWAP
+  - FX_FORWARD
+  - EQUITY_OPTION
+
+# Seeded ISO 4217 reference used by the currency_valid business rule.
+valid_currencies:
+  - USD
+  - EUR
+  - GBP
+  - JPY
+  - CHF
+  - AUD
+  - CAD
+  - CNY
+  - INR
+  - SGD
+  - HKD
+  - NZD
+  - SEK
+  - NOK
+  - DKK
+
+# Used only to construct a deliberately-invalid currency for invalid_custom.
+invalid_currency_pool:
+  - XXX
+  - ZZZ
+  - QQQ
+
+counterparty_pool:
+  - ACME_CAPITAL
+  - NORTHBRIDGE_PARTNERS
+  - SILVERPOINT_MARKETS
+  - MERIDIAN_TRADING
+  - CASCADE_FINANCIAL
+  - VANTAGE_SECURITIES
+  - HARBORVIEW_ASSET_MGMT
+  - REDWOOD_DERIVATIVES
+
+notional_range:
+  min: 10000
+  max: 50000000
+
+price_range:
+  min: 90.0
+  max: 110.0
+
+maturity_offset_days_range:
+  min: 30
+  max: 3650
+
+source_system: MOCK_TRADE_ENGINE
+
+# The generator's persisted state lives at <output_dir>/.generator_state.json.
+output_dir: output

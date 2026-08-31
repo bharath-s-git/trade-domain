@@ -1,0 +1,35 @@
+version: 2
+
+models:
+  - name: trades_current
+    description: >
+      Current-state trade record, one row per trade_id — the thin dbt node
+      (materialized as a view aliased to trades_current_runner) that
+      triggers merge_versioned_entity's side-effecting merge against the
+      real CORE.TRADES_CURRENT table.
+    meta:
+      owner: trade-platform-team
+      steward: trade-platform-team
+    columns:
+      - name: trade_id
+        description: Business key.
+        tests:
+          - unique
+          - not_null
+      - name: status
+        description: ACTIVE or EXPIRED (flipped by trades_expiry.sql once maturity_date passes).
+        tests:
+          - accepted_values:
+              values: ['ACTIVE', 'EXPIRED']
+      - name: currency
+        tests:
+          - not_null
+
+  - name: trades_expiry
+    description: >
+      Standalone daily job (not a trades_current post-hook — must re-run
+      even when nothing new was ingested) that flips ACTIVE rows past
+      their maturity_date to EXPIRED via expire_by_date.
+    meta:
+      owner: trade-platform-team
+      steward: trade-platform-team

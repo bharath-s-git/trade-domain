@@ -1,0 +1,21 @@
+version: 2
+
+sources:
+  - name: trade_platform_native
+    description: Objects created outside dbt (raw_ddl.sql, stream_task_consume.sql).
+    database: TRADE_PLATFORM
+    schema: STAGING
+    tables:
+      - name: trades_staged
+        description: Flattened, typed trade records consumed from RAW.TRADES_RAW_STREAM by RAW.CONSUME_TRADES_TASK. Contract-shape valid only — business-rule validity is decided here in dbt, not at ingestion.
+
+models:
+  - name: stg_trades
+    description: 1:1 typed pass-through of STAGING.TRADES_STAGED, with an is_intra_batch_duplicate flag (not a silent drop — the duplicate becomes a rejected record in trades_current).
+    columns:
+      - name: trade_id
+        description: Business key.
+      - name: version
+        description: Monotonic per trade_id at the source. Primary ordering key.
+      - name: is_intra_batch_duplicate
+        description: True for every row after the first (by load_ts, source_record_id) sharing (batch_id, trade_id, version) — flagged, not dropped, so the duplicate becomes a CUSTOM_DUPLICATE_IN_BATCH rejected record.

@@ -1,0 +1,291 @@
+-- Manual fallback for domains/trade_platform/terraform/ — produces the same
+-- object set as `terraform apply -var-file=environments/dev.tfvars`.
+-- Run once, as ACCOUNTADMIN, against a fresh trial account.
+-- Values below mirror environments/dev.tfvars; adjust retention/quota by hand
+-- for a ci/prod-equivalent bootstrap (see that tfvars file for the numbers).
+
+USE ROLE ACCOUNTADMIN;
+
+-- Every new trial account ships a default COMPUTE_WH. Needed for
+-- session-bound reads (e.g. tag-reference lookups during CREATE/ALTER TAG)
+-- before WH_INGEST/WH_TRANSFORM/WH_CI exist yet later in this script —
+-- mirrors domains/trade_platform/terraform/main.tf's bootstrap_warehouse.
+USE WAREHOUSE COMPUTE_WH;
+
+-- ============================================================
+-- Database & schemas
+-- ============================================================
+CREATE DATABASE IF NOT EXISTS TRADE_PLATFORM
+  COMMENT = 'Trade domain data platform (dev)';
+
+CREATE SCHEMA IF NOT EXISTS TRADE_PLATFORM.RAW
+  DATA_RETENTION_TIME_IN_DAYS = 1;
+CREATE SCHEMA IF NOT EXISTS TRADE_PLATFORM.STAGING
+  DATA_RETENTION_TIME_IN_DAYS = 1;
+CREATE SCHEMA IF NOT EXISTS TRADE_PLATFORM.CORE
+  DATA_RETENTION_TIME_IN_DAYS = 1;
+CREATE SCHEMA IF NOT EXISTS TRADE_PLATFORM.MART
+  DATA_RETENTION_TIME_IN_DAYS = 1;
+CREATE SCHEMA IF NOT EXISTS TRADE_PLATFORM.AUDIT
+  DATA_RETENTION_TIME_IN_DAYS = 90;
+CREATE SCHEMA IF NOT EXISTS TRADE_PLATFORM.CONTROL
+  DATA_RETENTION_TIME_IN_DAYS = 30;
+
+-- ============================================================
+-- Governance tags (created in CONTROL, applied to DB + every schema)
+-- ============================================================
+CREATE TAG IF NOT EXISTS TRADE_PLATFORM.CONTROL.TAG_DOMAIN;
+CREATE TAG IF NOT EXISTS TRADE_PLATFORM.CONTROL.TAG_ENVIRONMENT;
+CREATE TAG IF NOT EXISTS TRADE_PLATFORM.CONTROL.TAG_CLASSIFICATION;
+CREATE TAG IF NOT EXISTS TRADE_PLATFORM.CONTROL.TAG_OWNER;
+
+ALTER DATABASE TRADE_PLATFORM SET TAG
+  TRADE_PLATFORM.CONTROL.TAG_DOMAIN = 'trade',
+  TRADE_PLATFORM.CONTROL.TAG_ENVIRONMENT = 'dev',
+  TRADE_PLATFORM.CONTROL.TAG_CLASSIFICATION = 'confidential',
+  TRADE_PLATFORM.CONTROL.TAG_OWNER = 'trade-platform-team';
+
+ALTER SCHEMA TRADE_PLATFORM.RAW SET TAG
+  TRADE_PLATFORM.CONTROL.TAG_DOMAIN = 'trade',
+  TRADE_PLATFORM.CONTROL.TAG_ENVIRONMENT = 'dev',
+  TRADE_PLATFORM.CONTROL.TAG_CLASSIFICATION = 'confidential',
+  TRADE_PLATFORM.CONTROL.TAG_OWNER = 'trade-platform-team';
+ALTER SCHEMA TRADE_PLATFORM.STAGING SET TAG
+  TRADE_PLATFORM.CONTROL.TAG_DOMAIN = 'trade',
+  TRADE_PLATFORM.CONTROL.TAG_ENVIRONMENT = 'dev',
+  TRADE_PLATFORM.CONTROL.TAG_CLASSIFICATION = 'confidential',
+  TRADE_PLATFORM.CONTROL.TAG_OWNER = 'trade-platform-team';
+ALTER SCHEMA TRADE_PLATFORM.CORE SET TAG
+  TRADE_PLATFORM.CONTROL.TAG_DOMAIN = 'trade',
+  TRADE_PLATFORM.CONTROL.TAG_ENVIRONMENT = 'dev',
+  TRADE_PLATFORM.CONTROL.TAG_CLASSIFICATION = 'confidential',
+  TRADE_PLATFORM.CONTROL.TAG_OWNER = 'trade-platform-team';
+ALTER SCHEMA TRADE_PLATFORM.MART SET TAG
+  TRADE_PLATFORM.CONTROL.TAG_DOMAIN = 'trade',
+  TRADE_PLATFORM.CONTROL.TAG_ENVIRONMENT = 'dev',
+  TRADE_PLATFORM.CONTROL.TAG_CLASSIFICATION = 'confidential',
+  TRADE_PLATFORM.CONTROL.TAG_OWNER = 'trade-platform-team';
+ALTER SCHEMA TRADE_PLATFORM.AUDIT SET TAG
+  TRADE_PLATFORM.CONTROL.TAG_DOMAIN = 'trade',
+  TRADE_PLATFORM.CONTROL.TAG_ENVIRONMENT = 'dev',
+  TRADE_PLATFORM.CONTROL.TAG_CLASSIFICATION = 'confidential',
+  TRADE_PLATFORM.CONTROL.TAG_OWNER = 'trade-platform-team';
+ALTER SCHEMA TRADE_PLATFORM.CONTROL SET TAG
+  TRADE_PLATFORM.CONTROL.TAG_DOMAIN = 'trade',
+  TRADE_PLATFORM.CONTROL.TAG_ENVIRONMENT = 'dev',
+  TRADE_PLATFORM.CONTROL.TAG_CLASSIFICATION = 'confidential',
+  TRADE_PLATFORM.CONTROL.TAG_OWNER = 'trade-platform-team';
+
+-- ============================================================
+-- Resource monitor
+-- ============================================================
+CREATE RESOURCE MONITOR IF NOT EXISTS RM_DEV
+  WITH CREDIT_QUOTA = 25
+  FREQUENCY = MONTHLY
+  START_TIMESTAMP = IMMEDIATELY
+  TRIGGERS
+    ON 75  PERCENT DO NOTIFY
+    ON 90  PERCENT DO NOTIFY
+    ON 100 PERCENT DO SUSPEND;
+
+-- ============================================================
+-- Warehouses
+-- ============================================================
+CREATE WAREHOUSE IF NOT EXISTS WH_INGEST
+  WAREHOUSE_SIZE = 'XSMALL'
+  AUTO_SUSPEND = 60
+  AUTO_RESUME = TRUE
+  MIN_CLUSTER_COUNT = 1
+  MAX_CLUSTER_COUNT = 1
+  RESOURCE_MONITOR = RM_DEV
+  COMMENT = 'Loader script + Stream/Task ingestion.';
+
+CREATE WAREHOUSE IF NOT EXISTS WH_TRANSFORM
+  WAREHOUSE_SIZE = 'XSMALL'
+  AUTO_SUSPEND = 60
+  AUTO_RESUME = TRUE
+  MIN_CLUSTER_COUNT = 1
+  MAX_CLUSTER_COUNT = 1
+  SCALING_POLICY = 'STANDARD'
+  RESOURCE_MONITOR = RM_DEV
+  COMMENT = 'Production dbt runs only.';
+
+CREATE WAREHOUSE IF NOT EXISTS WH_CI
+  WAREHOUSE_SIZE = 'XSMALL'
+  AUTO_SUSPEND = 60
+  AUTO_RESUME = TRUE
+  MIN_CLUSTER_COUNT = 1
+  MAX_CLUSTER_COUNT = 1
+  RESOURCE_MONITOR = RM_DEV
+  COMMENT = 'Zero-copy clone builds, CI/PR runs, backfill/reprocessing — isolated from WH_TRANSFORM.';
+
+-- Dedicated warehouse for the Streamlit dashboard (REPORTER role) --
+-- isolated from WH_TRANSFORM per ADR 0004's addendum, same reasoning as
+-- WH_CI's isolation.
+CREATE WAREHOUSE IF NOT EXISTS WH_REPORT
+  WAREHOUSE_SIZE = 'XSMALL'
+  AUTO_SUSPEND = 60
+  AUTO_RESUME = TRUE
+  MIN_CLUSTER_COUNT = 1
+  MAX_CLUSTER_COUNT = 1
+  RESOURCE_MONITOR = RM_DEV
+  COMMENT = 'Streamlit dashboard (REPORTER) — isolated from WH_TRANSFORM.';
+
+ALTER WAREHOUSE WH_INGEST SET TAG
+  TRADE_PLATFORM.CONTROL.TAG_OWNER = 'trade-platform-team';
+ALTER WAREHOUSE WH_TRANSFORM SET TAG
+  TRADE_PLATFORM.CONTROL.TAG_OWNER = 'trade-platform-team';
+ALTER WAREHOUSE WH_CI SET TAG
+  TRADE_PLATFORM.CONTROL.TAG_OWNER = 'trade-platform-team';
+ALTER WAREHOUSE WH_REPORT SET TAG
+  TRADE_PLATFORM.CONTROL.TAG_OWNER = 'trade-platform-team';
+
+-- ============================================================
+-- Roles
+-- ============================================================
+CREATE ROLE IF NOT EXISTS LOADER COMMENT = 'Write RAW only.';
+CREATE ROLE IF NOT EXISTS TRANSFORMER COMMENT = 'Read RAW/STAGING, write CORE/AUDIT/MART/CONTROL.';
+CREATE ROLE IF NOT EXISTS REPORTER COMMENT = 'Read MART only, for Streamlit.';
+CREATE ROLE IF NOT EXISTS CI_SERVICE COMMENT = 'Scoped to CI-cloned schemas only; uses WH_CI exclusively.';
+
+ALTER ROLE LOADER SET TAG TRADE_PLATFORM.CONTROL.TAG_OWNER = 'trade-platform-team';
+ALTER ROLE TRANSFORMER SET TAG TRADE_PLATFORM.CONTROL.TAG_OWNER = 'trade-platform-team';
+ALTER ROLE REPORTER SET TAG TRADE_PLATFORM.CONTROL.TAG_OWNER = 'trade-platform-team';
+ALTER ROLE CI_SERVICE SET TAG TRADE_PLATFORM.CONTROL.TAG_OWNER = 'trade-platform-team';
+
+-- LOADER: write RAW only
+GRANT USAGE ON DATABASE TRADE_PLATFORM TO ROLE LOADER;
+GRANT USAGE ON SCHEMA TRADE_PLATFORM.RAW TO ROLE LOADER;
+GRANT INSERT ON ALL TABLES IN SCHEMA TRADE_PLATFORM.RAW TO ROLE LOADER;
+GRANT INSERT ON FUTURE TABLES IN SCHEMA TRADE_PLATFORM.RAW TO ROLE LOADER;
+GRANT USAGE ON WAREHOUSE WH_INGEST TO ROLE LOADER;
+
+-- TRANSFORMER: read RAW/STAGING, write CORE/AUDIT/MART/CONTROL
+GRANT USAGE ON DATABASE TRADE_PLATFORM TO ROLE TRANSFORMER;
+GRANT USAGE ON SCHEMA TRADE_PLATFORM.RAW TO ROLE TRANSFORMER;
+GRANT SELECT ON ALL TABLES IN SCHEMA TRADE_PLATFORM.RAW TO ROLE TRANSFORMER;
+GRANT SELECT ON FUTURE TABLES IN SCHEMA TRADE_PLATFORM.RAW TO ROLE TRANSFORMER;
+
+-- CREATE TABLE/CREATE VIEW added on every schema TRANSFORMER writes dbt
+-- models into — dbt's table/incremental/view materializations issue
+-- their own DDL, which the original DML-only design didn't account for.
+GRANT USAGE ON SCHEMA TRADE_PLATFORM.STAGING TO ROLE TRANSFORMER;
+-- CREATE FUNCTION for the source_system_priority() UDF.
+GRANT CREATE TABLE, CREATE VIEW, CREATE FUNCTION ON SCHEMA TRADE_PLATFORM.STAGING TO ROLE TRANSFORMER;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA TRADE_PLATFORM.STAGING TO ROLE TRANSFORMER;
+GRANT SELECT, INSERT, UPDATE, DELETE ON FUTURE TABLES IN SCHEMA TRADE_PLATFORM.STAGING TO ROLE TRANSFORMER;
+
+GRANT USAGE ON SCHEMA TRADE_PLATFORM.CORE TO ROLE TRANSFORMER;
+GRANT CREATE TABLE, CREATE VIEW, CREATE FUNCTION ON SCHEMA TRADE_PLATFORM.CORE TO ROLE TRANSFORMER;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA TRADE_PLATFORM.CORE TO ROLE TRANSFORMER;
+GRANT SELECT, INSERT, UPDATE, DELETE ON FUTURE TABLES IN SCHEMA TRADE_PLATFORM.CORE TO ROLE TRANSFORMER;
+
+-- AUDIT is append-only by design — no UPDATE/DELETE.
+GRANT USAGE ON SCHEMA TRADE_PLATFORM.AUDIT TO ROLE TRANSFORMER;
+GRANT CREATE TABLE, CREATE VIEW ON SCHEMA TRADE_PLATFORM.AUDIT TO ROLE TRANSFORMER;
+GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA TRADE_PLATFORM.AUDIT TO ROLE TRANSFORMER;
+GRANT SELECT, INSERT ON FUTURE TABLES IN SCHEMA TRADE_PLATFORM.AUDIT TO ROLE TRANSFORMER;
+
+GRANT USAGE ON SCHEMA TRADE_PLATFORM.MART TO ROLE TRANSFORMER;
+GRANT CREATE TABLE, CREATE VIEW ON SCHEMA TRADE_PLATFORM.MART TO ROLE TRANSFORMER;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA TRADE_PLATFORM.MART TO ROLE TRANSFORMER;
+GRANT SELECT, INSERT, UPDATE, DELETE ON FUTURE TABLES IN SCHEMA TRADE_PLATFORM.MART TO ROLE TRANSFORMER;
+
+-- CREATE ALERT for the native alerts (task-failure, data-quality,
+-- staleness, reconciliation-mismatch) -- TRANSFORMER owns them, same
+-- ownership pattern as its CONSUME_TRADES_TASK.
+GRANT USAGE ON SCHEMA TRADE_PLATFORM.CONTROL TO ROLE TRANSFORMER;
+GRANT CREATE TABLE, CREATE VIEW, CREATE ALERT ON SCHEMA TRADE_PLATFORM.CONTROL TO ROLE TRANSFORMER;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA TRADE_PLATFORM.CONTROL TO ROLE TRANSFORMER;
+GRANT SELECT, INSERT, UPDATE, DELETE ON FUTURE TABLES IN SCHEMA TRADE_PLATFORM.CONTROL TO ROLE TRANSFORMER;
+
+GRANT USAGE ON WAREHOUSE WH_TRANSFORM TO ROLE TRANSFORMER;
+-- Also WH_INGEST: the Stream/Task consumer runs on WH_INGEST, and
+-- TRANSFORMER owns that task.
+GRANT USAGE ON WAREHOUSE WH_INGEST TO ROLE TRANSFORMER;
+-- Also WH_CI: backfill_dag.py's `dbt build --target backfill` runs as
+-- TRANSFORMER (same production schema access) but on WH_CI, never
+-- WH_TRANSFORM (ADR 0004's hard constraint) -- isolation here is about
+-- compute contention, not schema access.
+GRANT USAGE ON WAREHOUSE WH_CI TO ROLE TRANSFORMER;
+
+-- EXECUTE ALERT is account-level (like EXECUTE TASK) -- TRANSFORMER's own
+-- alerts can't actually run without it, independent of the CREATE ALERT
+-- schema privilege above.
+GRANT EXECUTE ALERT ON ACCOUNT TO ROLE TRANSFORMER;
+
+-- MONITOR is not a valid privilege on a TABLE object type at all --
+-- TRANSFORMER's existing SELECT on RAW.TRADES_RAW is queried directly
+-- against monitoring_views.sql's V_COPY_LOAD_ERRORS view instead.
+
+-- SNOWFLAKE.USAGE_VIEWER is Snowflake's built-in, least-privilege database
+-- role for ACCOUNT_USAGE.QUERY_HISTORY / WAREHOUSE_METERING_HISTORY
+-- (monitoring_views.sql) -- narrower than granting ACCOUNTADMIN or the
+-- legacy account-wide IMPORTED PRIVILEGES on the SNOWFLAKE database.
+GRANT DATABASE ROLE SNOWFLAKE.USAGE_VIEWER TO ROLE TRANSFORMER;
+
+-- REPORTER: read MART, plus read CORE (needed to test that masking
+-- policies actually mask REPORTER's view of notional/counterparty).
+GRANT USAGE ON DATABASE TRADE_PLATFORM TO ROLE REPORTER;
+GRANT USAGE ON SCHEMA TRADE_PLATFORM.MART TO ROLE REPORTER;
+GRANT SELECT ON ALL TABLES IN SCHEMA TRADE_PLATFORM.MART TO ROLE REPORTER;
+GRANT SELECT ON FUTURE TABLES IN SCHEMA TRADE_PLATFORM.MART TO ROLE REPORTER;
+
+GRANT USAGE ON SCHEMA TRADE_PLATFORM.CORE TO ROLE REPORTER;
+GRANT SELECT ON ALL TABLES IN SCHEMA TRADE_PLATFORM.CORE TO ROLE REPORTER;
+GRANT SELECT ON FUTURE TABLES IN SCHEMA TRADE_PLATFORM.CORE TO ROLE REPORTER;
+
+-- Table-specific SELECT for the Streamlit dashboard's two non-MART/
+-- CORE reads -- USAGE only on the schema (no ALL/FUTURE TABLES), consistent
+-- with REPORTER's existing least-privilege posture. Must run AFTER
+-- trades_current.sql has run at least once (both tables are dbt-created,
+-- same ordering dependency as masking_policies.sql). REJECTED_TRADES also
+-- carries confidential columns -- masked for REPORTER the same as
+-- CORE.TRADES_CURRENT, see masking_policies.sql.
+GRANT USAGE ON SCHEMA TRADE_PLATFORM.AUDIT TO ROLE REPORTER;
+GRANT SELECT ON TABLE TRADE_PLATFORM.AUDIT.REJECTED_TRADES TO ROLE REPORTER;
+
+GRANT USAGE ON SCHEMA TRADE_PLATFORM.CONTROL TO ROLE REPORTER;
+GRANT SELECT ON TABLE TRADE_PLATFORM.CONTROL.PIPELINE_RUN_LOG TO ROLE REPORTER;
+
+-- See the WH_REPORT block above and ADR 0004's addendum.
+GRANT USAGE ON WAREHOUSE WH_REPORT TO ROLE REPORTER;
+
+-- CI_SERVICE: no standing schema grants on live data — the zero-copy clone
+-- tooling grants this role privileges on the cloned CI-only schema/database
+-- it creates. Database-level USAGE is still needed (Snowflake's privilege
+-- chain requires it independently of any schema/table grant).
+GRANT USAGE ON DATABASE TRADE_PLATFORM TO ROLE CI_SERVICE;
+GRANT USAGE ON WAREHOUSE WH_CI TO ROLE CI_SERVICE;
+
+-- DBT_COMMON_TEST is the one deliberate exception -- see
+-- snowflake_setup/dbt_common_test_schema_ddl.sql's own comment (same
+-- grants, kept there rather than duplicated in full here; run that file
+-- after this one, or re-run it if CI_SERVICE was created after it already
+-- ran once).
+GRANT USAGE ON SCHEMA TRADE_PLATFORM.DBT_COMMON_TEST TO ROLE CI_SERVICE;
+GRANT CREATE TABLE, CREATE VIEW ON SCHEMA TRADE_PLATFORM.DBT_COMMON_TEST TO ROLE CI_SERVICE;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA TRADE_PLATFORM.DBT_COMMON_TEST TO ROLE CI_SERVICE;
+GRANT SELECT, INSERT, UPDATE, DELETE ON FUTURE TABLES IN SCHEMA TRADE_PLATFORM.DBT_COMMON_TEST TO ROLE CI_SERVICE;
+
+-- ============================================================
+-- Email notification integration (SYSTEM$SEND_EMAIL delivery for
+-- snowflake_setup/native_alerts.sql). Fill in ALLOWED_RECIPIENTS with your
+-- own address(es), then verify that email on your Snowflake user
+-- (Snowsight -> Profile -> Email) -- an unverified recipient makes
+-- SYSTEM$SEND_EMAIL fail at alert-fire time even though the alert itself
+-- ran and logged correctly.
+-- ============================================================
+CREATE NOTIFICATION INTEGRATION IF NOT EXISTS TRADE_PLATFORM_ALERTS
+  TYPE = EMAIL
+  ENABLED = TRUE
+  ALLOWED_RECIPIENTS = ()  -- e.g. ('you@example.com')
+  COMMENT = 'Native alerts (task failure, data quality, staleness, reconciliation mismatch).';
+
+GRANT USAGE ON INTEGRATION TRADE_PLATFORM_ALERTS TO ROLE TRANSFORMER;
+
+-- ============================================================
+-- Negative-privilege sanity check (run manually as a LOADER-role session):
+--   INSERT INTO TRADE_PLATFORM.RAW.SOME_TABLE ...   -- should succeed (once a table exists)
+--   SELECT * FROM TRADE_PLATFORM.CORE.SOME_TABLE;    -- should fail: no USAGE on CORE
+-- ============================================================

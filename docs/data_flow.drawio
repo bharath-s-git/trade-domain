@@ -1,0 +1,305 @@
+<mxfile host="Electron" modified="2026-08-31T03:41:21.649Z" agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/22.0.3 Chrome/114.0.5735.289 Electron/25.8.4 Safari/537.36" version="22.0.3" etag="YPlKbLYgVqwFnhocGAr-" type="device">
+  <diagram name="Trade Data Flow" id="Trade_Data_Flow">
+    <mxGraphModel dx="3118" dy="743" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1900" pageHeight="1300" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="lbl_main" value="Main Pipeline: source -&gt; RAW -&gt; STAGING -&gt; CORE/AUDIT/MART -&gt; Dashboard" style="text;html=1;fontSize=15;fontStyle=1;align=left;verticalAlign=middle;" parent="1" vertex="1">
+          <mxGeometry x="40" width="500" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_bf" value="Backfill / Same-Day Rerun -- Isolated Path" style="text;html=1;fontSize=15;fontStyle=1;align=left;verticalAlign=middle;" parent="1" vertex="1">
+          <mxGeometry x="980" width="500" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="start" value="Start" style="terminator;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="100" y="40" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="gen" value="Source (generate_trades.py) writes a .jsonl batch file" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="40" y="110" width="240" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="load" value="load_to_snowflake.py PUT + COPY INTO (ADR 0001)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="40" y="190" width="240" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="dup_check" value="record_hash already seen under a different file name?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="40" y="270" width="240" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="dup_log" value="Log to CONTROL.DUPLICATE_FILE_LOG (non-fatal)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="360" y="278" width="240" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="raw_trades" value="RAW.TRADES_RAW (immutable, append-only VARIANT landing)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="40" y="360" width="260" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="consume_task" value="CONSUME_TRADES_TASK fires on RAW.TRADES_RAW_STREAM" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="40" y="440" width="260" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="contract_check" value="payload passes contract guard? (trade_id, version, dates present/valid)" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="40" y="520" width="260" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="quarantine" value="RAW.TRADES_QUARANTINE (never silently NULLed)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="380" y="535" width="240" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="end_quarantine" value="End" style="terminator;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="380" y="605" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="stg_trades" value="stg_trades.sql typed pass-through + is_intra_batch_duplicate flag" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="40" y="680" width="260" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="note_backfill_filter" value="Backfill only: stg_trades filters to WHERE trade_date = reprocess_trade_date when that dbt var is set (else unfiltered)." style="shape=note;whiteSpace=wrap;html=1;fillColor=#ffffcc;strokeColor=#d6b656;fontSize=10;align=left;verticalAlign=top;spacingLeft=6;spacingTop=6;size=14;" parent="1" vertex="1">
+          <mxGeometry x="380" y="685" width="300" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="merge_macro" value="merge_versioned_entity() (ADR 0002) classify every row vs. current target" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="40" y="770" width="260" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="decision_point" value="Decision point: same-version conflict? tie_break_columns (trade_timestamp DESC, then source_system_priority ASC) (ADR 0009)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="40" y="850" width="260" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="classify" value="Classification?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="70" y="950" width="200" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="c_higher" value="ACCEPT -- becomes new CORE.TRADES_CURRENT winner" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="-320" y="1060" width="210" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="c_lower" value="REJECT: RULE_LOWER_VERSION" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="-90" y="1060" width="190" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="c_tie_win" value="ACCEPT -- replaces current winner" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="140" y="1060" width="190" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="c_tie_lose" value="REJECT: RULE_TIE_BREAK_LOSS" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="360" y="1060" width="200" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="c_matured" value="REJECT: RULE_EFFECTIVE_DATE_PASSED" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="590" y="1060" width="220" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="c_custom" value="REJECT: CUSTOM_* code (notional/currency/counterparty/ maturity-vs-trade-date/intra-batch-dup)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="840" y="1060" width="260" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="core_current" value="CORE.TRADES_CURRENT" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="-80" y="1150" width="220" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="audit_rejected" value="AUDIT.REJECTED_TRADES (reason-coded, masked notional/counterparty)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="440" y="1150" width="300" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="expire_sweep" value="expire_by_date() ACTIVE -&gt; EXPIRED once past maturity_date (independent daily sweep, not ingestion-time)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="-80" y="1240" width="260" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="mart" value="MART.TRADE_STATUS_SUMMARY (aggregate, computed before masking)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="-80" y="1330" width="260" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="reconcile" value="reconcile_batch_counts.py input = accepted + rejected?" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="180" y="1420" width="260" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="mismatch_check" value="mismatch?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="220" y="1510" width="180" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="recon_true" value="CONTROL.RECONCILIATION_LOG mismatch=TRUE" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="-100" y="1600" width="240" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="alert_fire" value="ALERT_RECONCILIATION_MISMATCH fires" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="-100" y="1670" width="240" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="recon_false" value="CONTROL.RECONCILIATION_LOG mismatch=FALSE" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="460" y="1600" width="240" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="streamlit" value="Streamlit dashboard queries as REPORTER, WH_REPORT" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="180" y="1750" width="280" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="end_main" value="End" style="terminator;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="270" y="1840" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_start" value="Start" style="terminator;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="1040" y="40" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_trigger" value="Operator triggers backfill_dag with target_trade_date" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="980" y="110" width="260" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_acquire" value="acquire_lock CONTROL.BACKFILL_LOCK (blocks a same-day overlap with trade_pipeline_dag for the same date)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="980" y="190" width="260" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_lock_check" value="lock already held?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="980" y="290" width="260" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_exit" value="Exit -- another run owns this date" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="1320" y="295" width="220" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_end_locked" value="End" style="terminator;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="1320" y="365" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_build" value="dbt build --target backfill (WH_CI, never WH_TRANSFORM -- ADR 0004/0008) --vars reprocess_trade_date=&lt;date&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="980" y="440" width="280" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_note" value="Re-enters the SAME merge_versioned_entity decision point in the main flow -- no new merge logic, only isolation (warehouse + row scope + lock)." style="shape=note;whiteSpace=wrap;html=1;fillColor=#ffffcc;strokeColor=#d6b656;fontSize=10;align=left;verticalAlign=top;spacingLeft=6;spacingTop=6;size=14;" parent="1" vertex="1">
+          <mxGeometry x="1320" y="445" width="300" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_reconcile" value="reprocess_date.py reconcile + WH_TRANSFORM isolation check (CONTROL.PIPELINE_RUN_LOG.warehouse_name)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="980" y="540" width="280" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_release" value="release_lock (always -- even on failure, trigger_rule=ALL_DONE)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="980" y="630" width="280" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_end" value="End" style="terminator;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" parent="1" vertex="1">
+          <mxGeometry x="1060" y="720" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="e0" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="start" target="gen" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="gen" target="load" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="load" target="dup_check" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="dup_check" target="dup_log" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="no" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="dup_check" target="raw_trades" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="dup_log" target="raw_trades" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="520" y="385" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="raw_trades" target="consume_task" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="consume_task" target="contract_check" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" value="yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="contract_check" target="stg_trades" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" value="no" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="contract_check" target="quarantine" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="quarantine" target="end_quarantine" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="stg_trades" target="merge_macro" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="merge_macro" target="decision_point" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="decision_point" target="classify" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e14" value="higher version" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="classify" target="c_higher" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e15" value="lower version" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="classify" target="c_lower" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e16" value="same version, tie-break winner" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="classify" target="c_tie_win" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e17" value="same version, tie-break loser" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="classify" target="c_tie_lose" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e18" value="maturity_date already past today" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="classify" target="c_matured" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e19" value="custom rule violated" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="classify" target="c_custom" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e20" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="c_higher" target="core_current" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="-241" y="1120" as="sourcePoint" />
+            <mxPoint x="-101" y="1185" as="targetPoint" />
+            <Array as="points">
+              <mxPoint x="-220" y="1172" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e21" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="c_tie_win" target="core_current" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e22" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="c_lower" target="audit_rejected" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="15" y="1120" />
+              <mxPoint x="590" y="1120" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e23" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="c_tie_lose" target="audit_rejected" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e24" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="c_matured" target="audit_rejected" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e25" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="c_custom" target="audit_rejected" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="970" y="1175" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e26" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="core_current" target="expire_sweep" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e27" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="expire_sweep" target="mart" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e28" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="mart" target="reconcile" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e29" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="audit_rejected" target="reconcile" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e30" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="reconcile" target="mismatch_check" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e31" value="yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="mismatch_check" target="recon_true" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e32" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="recon_true" target="alert_fire" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e33" value="no" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="mismatch_check" target="recon_false" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e34" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="alert_fire" target="streamlit" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e35" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="recon_false" target="streamlit" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e36" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="streamlit" target="end_main" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e37" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="bf_start" target="bf_trigger" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e38" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="bf_trigger" target="bf_acquire" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e39" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="bf_acquire" target="bf_lock_check" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e40" value="yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="bf_lock_check" target="bf_exit" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e41" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="bf_exit" target="bf_end_locked" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e42" value="no" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="bf_lock_check" target="bf_build" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e43" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="bf_build" target="bf_reconcile" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e44" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="bf_reconcile" target="bf_release" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e45" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;" parent="1" source="bf_release" target="bf_end" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e46" value="re-enters main flow" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=10;dashed=1;" parent="1" source="bf_build" target="merge_macro" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

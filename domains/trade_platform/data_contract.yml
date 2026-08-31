@@ -1,0 +1,117 @@
+# Trade record data contract — source of truth for schema, grain, and the
+# governance metadata ingestion, the dbt models, and backfill are all built
+# against.
+
+contract_name: trade
+version: 1
+
+owner: trade-platform-team
+steward: trade-platform-team
+
+grain:
+  source: "one row per (trade_id, version) as submitted by the source system"
+  current_state: "one row per trade_id (latest accepted version) downstream in CORE.TRADES_CURRENT"
+
+primary_key:
+  source: [trade_id, version]
+  current_state: [trade_id]
+
+freshness_sla_minutes: 15 # file arrival -> CORE, per the orchestration/watchdog design
+
+schema_compatibility: backward-compatible
+
+# A trade may arrive up to this many days after its trade_date and must
+# still be evaluated under that trade_date's business rules (the backfill
+# mechanism relies on this being true — no special-casing by arrival time).
+late_arrival_window_days: 5
+
+# Deterministic, order-independent merge tie-break for rule 2 ("replace
+# same version"). version is the primary ordering key; when two records for
+# the same trade_id carry the SAME version, trade_timestamp (descending) is
+# the tie-break; if trade_timestamp also ties, source_system is the final
+# tie-break via this priority list (first entry wins).
+source_system_priority:
+  - MOCK_TRADE_ENGINE
+
+# Business rules the generator must be able to exercise on demand and the
+# dbt models must enforce. Definitions here are descriptive; the
+# authoritative implementation is the dbt macros/tests. Keys below (rule_1
+# .. rule_4) match the case study's own numbered requirements one to one --
+# keep that correspondence if these are ever renumbered or reworded.
+business_rules:
+  required:
+    - key: rule_1_lower_version_reject
+      description: "A record whose version is lower than the current max known version for that trade_id is rejected."
+      rejection_code: RULE_LOWER_VERSION
+    - key: rule_2_same_version_replace
+      description: "A record whose version equals the current max known version replaces it, using the tie-break above if two such records disagree."
+      rejection_code: RULE_TIE_BREAK_LOSS # the tie-break loser only; the winner is accepted, not rejected
+    - key: rule_3_maturity_before_today_reject
+      description: "A record whose maturity_date is already before today (CURRENT_DATE) is rejected outright, even if it would otherwise be a valid version/tie-break winner."
+      rejection_code: RULE_EFFECTIVE_DATE_PASSED
+    - key: rule_4_expire_on_maturity
+      description: "An already-accepted ACTIVE trade whose maturity_date has since passed is marked EXPIRED -- a status transition on the existing row, not a rejection of a new one. Runs as a standalone daily sweep (expire_sweep_dag.py) independent of ingestion, since a trade ages past maturity purely by the calendar moving forward."
+      status_transition: "ACTIVE -> EXPIRED"
+  custom:
+    - key: notional_positive
+      description: "notional must be > 0."
+      field: notional
+    - key: currency_valid
+      description: "currency must exist in the seeded ISO 4217 reference."
+      field: currency
+    - key: counterparty_non_null
+      description: "counterparty must not be null."
+      field: counterparty
+    - key: intra_batch_duplicate
+      description: "An exact duplicate (trade_id, version, content) within the same batch is flagged for dedup, not double-applied."
+    - key: trade_date_after_maturity_reject
+      description: "A record whose trade_date is after its own maturity_date is rejected (trade submitted post-maturity relative to its own dates) -- distinct from rule_3, which compares maturity_date to today, not to the record's own trade_date."
+      rejection_code: CUSTOM_INVALID_MATURITY
+
+fields:
+  - name: trade_id
+    type: string
+    nullable: false
+    notes: "Business key."
+  - name: version
+    type: integer
+    nullable: false
+    notes: "Monotonic per trade_id at the source. Primary ordering key."
+  - name: trade_date
+    type: date
+    nullable: false
+    notes: "Execution date."
+  - name: maturity_date
+    type: date
+    nullable: false
+    notes: "Drives rule_3 (maturity_before_today_reject), rule_4 (expire_on_maturity), and the custom trade_date_after_maturity_reject rule."
+  - name: counterparty
+    type: string
+    nullable: true # structurally nullable; business rule counterparty_non_null enforces non-null downstream
+    classification: confidential
+    notes: "Non-null is a custom business rule, not a schema constraint."
+  - name: instrument_type
+    type: string
+    nullable: false
+    enum: [BOND, SWAP, FX_FORWARD, EQUITY_OPTION]
+  - name: notional
+    type: decimal
+    nullable: false
+    classification: confidential
+    notes: "Must be > 0 is a custom business rule, not a schema constraint."
+  - name: currency
+    type: string
+    format: iso_4217
+    nullable: false
+    notes: "Must exist in seeded ISO reference is a custom business rule, not a schema constraint."
+  - name: price
+    type: decimal
+    nullable: true
+  - name: source_system
+    type: string
+    nullable: false
+    notes: "e.g. MOCK_TRADE_ENGINE."
+  - name: trade_timestamp
+    type: timestamp
+    nullable: false
+    notes: "Source-side event time. Tie-break key when version ties."

@@ -1,0 +1,30 @@
+name: 'dbt_common'
+version: '1.0.0'
+config-version: 2
+
+profile: 'dbt_common'
+
+model-paths: ["models"]
+seed-paths: ["tests/fixtures"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+target-path: "target"
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+# No +schema override here: dbt's default generate_schema_name macro
+# APPENDS a custom +schema to the profile's own target schema
+# (<profile_schema>_<custom_schema>), it doesn't replace it. The
+# dbt_common profile's own schema (DBT_COMMON_TEST) is already correct on
+# its own; adding +schema: DBT_COMMON_TEST here produced
+# DBT_COMMON_TEST_DBT_COMMON_TEST instead, a schema that doesn't exist.
+models:
+  dbt_common:
+    +materialized: view
+
+on-run-end:
+  # Called unqualified here since this is dbt_common's own project; a
+  # consuming project calls it as {{ dbt_common.pipeline_run_metadata() }}.
+  - "{{ pipeline_run_metadata() }}"

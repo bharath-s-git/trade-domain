@@ -1,0 +1,102 @@
+@startuml
+title Trade Data Flow -- source -> RAW -> STAGING -> CORE/AUDIT/MART -> Streamlit/BI
+
+start
+
+:Source (generate_trades.py)\nwrites a .jsonl batch file;
+:load_to_snowflake.py\nPUT + COPY INTO (ADR 0001);
+
+if (record_hash already seen\nunder a different file name?) then (yes)
+  :Log to CONTROL.DUPLICATE_FILE_LOG\n(non-fatal);
+else (no)
+endif
+
+:RAW.TRADES_RAW\n(immutable, append-only VARIANT landing);
+
+:CONSUME_TRADES_TASK fires on\nRAW.TRADES_RAW_STREAM;
+
+if (payload passes contract guard?\n(trade_id, version, dates all present/valid)) then (yes)
+  :STAGING.TRADES_STAGED;
+else (no)
+  :RAW.TRADES_QUARANTINE\n(never silently NULLed);
+  stop
+endif
+
+:stg_trades.sql\ntyped pass-through +\nis_intra_batch_duplicate flag;
+
+note right
+  Backfill only: stg_trades filters
+  to WHERE trade_date = reprocess_trade_date
+  when that dbt var is set (else unfiltered).
+end note
+
+:merge_versioned_entity() (ADR 0002)\nclassify every row vs. current target;
+
+:**Decision point**: same-version conflict?\ntie_break_columns\n(trade_timestamp DESC, then\nsource_system_priority ASC)\n(ADR 0009);
+
+switch (classification)
+case (higher version)
+  :ACCEPT -- becomes new\nCORE.TRADES_CURRENT winner;
+case (lower version)
+  :REJECT: RULE_LOWER_VERSION;
+case (same version, tie-break winner)
+  :ACCEPT -- replaces current winner;
+case (same version, tie-break loser)
+  :REJECT: RULE_TIE_BREAK_LOSS;
+case (maturity_date already past today)
+  :REJECT: RULE_EFFECTIVE_DATE_PASSED;
+case (custom rule violated:\nnotional/currency/counterparty/\nmaturity-vs-trade-date/intra-batch-dup)
+  :REJECT: CUSTOM_* code;
+endswitch
+
+if (accepted?) then (yes)
+  :CORE.TRADES_CURRENT;
+  :expire_by_date()\nACTIVE -> EXPIRED once past maturity_date\n(independent daily sweep, not ingestion-time);
+  :MART.TRADE_STATUS_SUMMARY\n(aggregate, computed before masking);
+else (no)
+  :AUDIT.REJECTED_TRADES\n(reason-coded, masked notional/counterparty);
+endif
+
+:reconcile_batch_counts.py\ninput = accepted + rejected?;
+if (mismatch?) then (yes)
+  :CONTROL.RECONCILIATION_LOG\nmismatch=TRUE;
+  :ALERT_RECONCILIATION_MISMATCH fires;
+else (no)
+  :CONTROL.RECONCILIATION_LOG\nmismatch=FALSE;
+endif
+
+:Streamlit dashboard\nqueries as REPORTER, WH_REPORT;
+
+stop
+
+'==================================================
+'Backfill / same-day rerun -- isolated path
+'==================================================
+
+start
+
+:Operator triggers backfill_dag\nwith target_trade_date;
+
+:acquire_lock\nCONTROL.BACKFILL_LOCK\n(blocks a same-day overlap with\ntrade_pipeline_dag for the same date);
+
+if (lock already held?) then (yes)
+  :Exit -- another run owns this date;
+  stop
+else (no)
+endif
+
+:dbt build --target backfill\n(WH_CI, never WH_TRANSFORM -- ADR 0004/0008)\n--vars reprocess_trade_date=<date>;
+
+note right
+  Re-enters the SAME merge_versioned_entity
+  decision point above -- no new merge logic,
+  only isolation (warehouse + row scope + lock).
+end note
+
+:reprocess_date.py reconcile\n+ WH_TRANSFORM isolation check\n(CONTROL.PIPELINE_RUN_LOG.warehouse_name);
+
+:release_lock\n(always -- even on failure, trigger_rule=ALL_DONE);
+
+stop
+
+@enduml

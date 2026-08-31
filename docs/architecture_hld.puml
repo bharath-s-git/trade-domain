@@ -1,0 +1,83 @@
+@startuml
+title Trade Data Platform -- High-Level Architecture
+
+skinparam componentStyle rectangle
+skinparam wrapWidth 180
+skinparam packageStyle rectangle
+
+package "Source" as source_layer {
+  [Trade Data Generator] as generator
+}
+
+package "Ingestion" as ingestion_layer {
+  [File Load] as load
+}
+
+package "Snowflake Data Platform" as snowflake_layer {
+  [Native Change Data Capture] as cdc
+  [Transformation & Validation\n(dbt)] as transform
+  [Current State Store] as current_store
+  [Rejected / Audit Store] as audit_store
+  [Reporting Layer] as reporting
+}
+
+package "Orchestration" as orchestration_layer {
+  [Airflow\nscheduling, retries, reprocessing] as airflow
+}
+
+package "Observability & Alerting" as observability_layer {
+  [Monitoring Views + Alerts] as monitoring
+}
+
+package "Governance & Security" as governance_layer {
+  [RBAC + Masking] as governance
+}
+
+package "Consumption" as consumption_layer {
+  [Dashboard] as dashboard
+}
+
+package "Platform Engineering" as platform_layer {
+  [Infrastructure as Code] as iac
+  [CI / CD] as cicd
+}
+
+generator --> load
+load --> cdc
+cdc --> transform
+transform --> current_store
+transform --> audit_store
+current_store --> reporting
+reporting --> dashboard
+audit_store --> dashboard
+
+airflow ..> load : schedules / triggers
+airflow ..> cdc : triggers
+airflow ..> transform : triggers
+
+monitoring ..> airflow : watches
+monitoring ..> cdc : watches
+monitoring ..> transform : watches
+
+governance ..> current_store : applies to
+governance ..> audit_store : applies to
+governance ..> dashboard : applies to
+
+iac ..> snowflake_layer : provisions
+iac ..> orchestration_layer : provisions
+cicd ..> transform : validates & deploys
+cicd ..> iac : validates & deploys
+
+legend right
+  Solid arrow: data flow
+  Dashed arrow: control / cross-cutting concern
+endlegend
+
+note bottom of orchestration_layer
+  A dedicated component-level diagram
+  (architecture.puml) shows the actual
+  DAGs, dbt models, tables, and macros
+  behind each box here.
+end note
+
+@enduml

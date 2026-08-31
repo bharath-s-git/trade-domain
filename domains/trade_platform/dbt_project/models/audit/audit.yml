@@ -1,0 +1,19 @@
+version: 2
+
+models:
+  - name: rejected_trades
+    description: >
+      Append-only audit log of every rejected trade attempt, one row per
+      rejection (not deduplicated) — populated as a side effect of
+      trades_current.sql's merge_versioned_entity call, not by this model
+      directly.
+    meta:
+      owner: trade-platform-team
+      steward: trade-platform-team
+    columns:
+      - name: trade_id
+        description: Business key of the rejected attempt.
+      - name: rejection_code
+        description: RULE_LOWER_VERSION, RULE_TIE_BREAK_LOSS, RULE_EFFECTIVE_DATE_PASSED, or one of the CUSTOM_* codes from trades_current.sql's extra_rules.
+        tests:
+          - not_null
